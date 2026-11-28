@@ -32,6 +32,29 @@ export class UserRepo {
         await db("user").where({ id }).update({ twofa_last_token: token });
     }
 
+    static async updateTwofaSecret(id: number, secret: string): Promise<void> {
+        await db("user").where({ id }).update({ twofa_secret: secret });
+    }
+
+    static async updateTwofaStatus(id: number, status: boolean): Promise<void> {
+        await db("user").where({ id }).update({
+            twofa_status: status,
+            twofa_last_token: null,
+        });
+    }
+
+    /**
+     * Remove the 2FA secret and disable 2FA
+     * @param id User ID
+     */
+    static async clearTwofa(id: number): Promise<void> {
+        await db("user").where({ id }).update({
+            twofa_secret: null,
+            twofa_status: false,
+            twofa_last_token: null,
+        });
+    }
+
     /**
      * Invalidate every JWT that was issued before this call.
      * @param id User ID

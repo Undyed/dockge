@@ -26,6 +26,11 @@ export interface DockgeSocket extends Socket {
      * 用于在 subscription-mode 下避免旧的 join 推流造成重复数据。
      */
     clientFeatures?: string[];
+    /**
+     * Whether a valid 2FA token was verified on this socket, so that 2FA cannot
+     * be enabled without proving the authenticator app actually works.
+     */
+    twofaVerified?: boolean;
 }
 
 // For command line arguments, so they are nullable

@@ -4,9 +4,10 @@ import { SocketHandler } from "../socket-handler.js";
 import { DockgeServer } from "../dockge-server";
 import { log } from "../log";
 import { UserRepo } from "../repositories/user-repo";
-import { loginRateLimiter, setupRateLimiter } from "../rate-limiter";
+import { loginRateLimiter, setupRateLimiter, twoFaRateLimiter } from "../rate-limiter";
 import { generatePasswordHash, needRehashPassword, verifyPassword } from "../password-hash";
 import { withSetupLock } from "../utils/setup-lock";
+import { generateSecret, keyUri, verifyTotp } from "../utils/totp";
 import { User } from "../models/user";
 import {
     callbackError,
@@ -170,43 +171,24 @@ export class MainSocketHandler extends SocketHandler {
             const user = await this.login(data.username, data.password);
 
             if (user) {
-                if (user.twofa_status === 0) {
-                    server.afterLogin(socket, user);
-
-                    log.info("auth", `Successfully logged in user ${data.username}. IP=${clientIP}`);
-
-                    callback({
-                        ok: true,
-                        token: User.createJWT(user, server.jwtSecret),
-                    });
-                }
-
-                if (user.twofa_status === 1 && !data.token) {
-
-                    log.info("auth", `2FA token required for user ${data.username}. IP=${clientIP}`);
-
-                    callback({
-                        tokenRequired: true,
-                    });
-                }
-
-                if (data.token) {
-                    // @ts-ignore
-                    const verify = notp.totp.verify(data.token, user.twofa_secret, twoFAVerifyOptions);
-
-                    if (user.twofa_last_token !== data.token && verify) {
-                        server.afterLogin(socket, user);
-
-                        await UserRepo.updateTwofaLastToken(socket.userID, data.token);
-
-                        log.info("auth", `Successfully logged in user ${data.username}. IP=${clientIP}`);
+                if (user.twofa_status === 1) {
+                    if (!data.token) {
+                        log.info("auth", `2FA token required for user ${data.username}. IP=${clientIP}`);
 
                         callback({
-                            ok: true,
-                            token: User.createJWT(user, server.jwtSecret),
+                            tokenRequired: true,
                         });
-                    } else {
+                        return;
+                    }
 
+                    if (!await twoFaRateLimiter.pass(callback)) {
+                        log.warn("auth", `Too many 2FA attempts for user ${data.username}. IP=${clientIP}`);
+                        return;
+                    }
+
+                    // Reject reused codes as well: a TOTP code stays valid for a
+                    // whole time step, so replaying it must not work.
+                    if (user.twofa_last_token === data.token || !verifyTotp(user.twofa_secret, data.token)) {
                         log.warn("auth", `Invalid token provided for user ${data.username}. IP=${clientIP}`);
 
                         callback({
@@ -214,8 +196,29 @@ export class MainSocketHandler extends SocketHandler {
                             msg: "authInvalidToken",
                             msgi18n: true,
                         });
+                        return;
                     }
+
+                    await server.afterLogin(socket, user);
+                    await UserRepo.updateTwofaLastToken(user.id, data.token);
+
+                    log.info("auth", `Successfully logged in user ${data.username} (2FA). IP=${clientIP}`);
+
+                    callback({
+                        ok: true,
+                        token: User.createJWT(user, server.jwtSecret),
+                    });
+                    return;
                 }
+
+                await server.afterLogin(socket, user);
+
+                log.info("auth", `Successfully logged in user ${data.username}. IP=${clientIP}`);
+
+                callback({
+                    ok: true,
+                    token: User.createJWT(user, server.jwtSecret),
+                });
             } else {
 
                 log.warn("auth", `Incorrect username or password for user ${data.username}. IP=${clientIP}`);
@@ -288,6 +291,114 @@ export class MainSocketHandler extends SocketHandler {
                         msg: e.message,
                     });
                 }
+            }
+        });
+
+        // ***************************
+        // Two-factor authentication
+        // ***************************
+
+        socket.on("twoFAStatus", async (callback) => {
+            try {
+                checkLogin(socket);
+                const row = await UserRepo.getByIdActive(socket.userID);
+
+                callbackResult({
+                    ok: true,
+                    status: row?.twofa_status === 1,
+                }, callback);
+            } catch (e) {
+                callbackError(e, callback);
+            }
+        });
+
+        // Generate a pending secret and return the otpauth URI. 2FA stays disabled
+        // until save2FA(), so an abandoned setup cannot lock the user out.
+        socket.on("prepare2FA", async (currentPassword, callback) => {
+            try {
+                checkLogin(socket);
+                const user = await doubleCheckPassword(socket, currentPassword);
+
+                const secret = generateSecret();
+                await UserRepo.updateTwofaSecret(user.id, secret);
+                socket.twofaVerified = false;
+
+                log.info("auth", `2FA secret generated for user ${user.username}`);
+
+                callbackResult({
+                    ok: true,
+                    uri: keyUri("Dockge", user.username, secret),
+                }, callback);
+            } catch (e) {
+                callbackError(e, callback);
+            }
+        });
+
+        // Check a code against the pending secret
+        socket.on("verifyToken", async (token, currentPassword, callback) => {
+            try {
+                checkLogin(socket);
+                await doubleCheckPassword(socket, currentPassword);
+
+                const row = await UserRepo.getByIdActive(socket.userID);
+                const valid = verifyTotp(row?.twofa_secret, token);
+
+                socket.twofaVerified = valid;
+
+                callbackResult({
+                    ok: true,
+                    valid,
+                }, callback);
+            } catch (e) {
+                callbackError(e, callback);
+            }
+        });
+
+        // Enable 2FA. Requires that a code was verified on this socket, otherwise
+        // a broken/unscanned secret could be activated and lock the user out.
+        socket.on("save2FA", async (currentPassword, callback) => {
+            try {
+                checkLogin(socket);
+                const user = await doubleCheckPassword(socket, currentPassword);
+
+                if (!user.twofa_secret) {
+                    throw new ValidationError("Please prepare 2FA first");
+                }
+
+                if (!socket.twofaVerified) {
+                    throw new ValidationError("Please verify a token before enabling 2FA");
+                }
+
+                await UserRepo.updateTwofaStatus(user.id, true);
+                socket.twofaVerified = false;
+
+                log.info("auth", `2FA enabled for user ${user.username}`);
+
+                callbackResult({
+                    ok: true,
+                    msg: "2FA has been enabled",
+                }, callback);
+            } catch (e) {
+                callbackError(e, callback);
+            }
+        });
+
+        socket.on("disable2FA", async (currentPassword, callback) => {
+            try {
+                checkLogin(socket);
+                const user = await doubleCheckPassword(socket, currentPassword);
+
+                await UserRepo.clearTwofa(user.id);
+                socket.twofaVerified = false;
+
+                log.info("auth", `2FA disabled for user ${user.username}`);
+
+                callbackResult({
+                    ok: true,
+                    msg: "2FA has been disabled",
+                }, callback);
+            } catch (e) {
+                callbackError(e, callback);
             }
         });
 
