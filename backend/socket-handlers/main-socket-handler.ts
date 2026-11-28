@@ -4,8 +4,9 @@ import { SocketHandler } from "../socket-handler.js";
 import { DockgeServer } from "../dockge-server";
 import { log } from "../log";
 import { UserRepo } from "../repositories/user-repo";
-import { loginRateLimiter } from "../rate-limiter";
+import { loginRateLimiter, setupRateLimiter } from "../rate-limiter";
 import { generatePasswordHash, needRehashPassword, verifyPassword } from "../password-hash";
+import { withSetupLock } from "../utils/setup-lock";
 import { User } from "../models/user";
 import {
     callbackError,
@@ -28,19 +29,50 @@ export class MainSocketHandler extends SocketHandler {
         // ***************************
 
         // Setup
-        socket.on("setup", async (username, password, callback) => {
+        // Public by design (there is no user yet), so it is gated by:
+        //   1. a one-time setup token, printed to the server log or provided via
+        //      DOCKGE_SETUP_TOKEN, so a remote visitor cannot claim the instance
+        //   2. a rate limiter, because this handler runs bcrypt
+        //   3. an atomic "check then create", which closes the race that allowed
+        //      two concurrent requests to create two admin accounts
+        socket.on("setup", async (username, password, token, callback) => {
+            const clientIP = await server.getClientIP(socket);
+
             try {
+                if (!await setupRateLimiter.pass(callback)) {
+                    log.warn("auth", `Too many setup attempts. IP=${clientIP}`);
+                    return;
+                }
+
+                if (typeof username !== "string" || username.trim() === "") {
+                    throw new ValidationError("Invalid username");
+                }
+
+                if (typeof password !== "string") {
+                    throw new ValidationError("Invalid password");
+                }
+
                 if (passwordStrength(password).value === "Too weak") {
                     throw new Error("Password is too weak. It should contain alphabetic and numeric characters. It must be at least 6 characters in length.");
                 }
 
-                if ((await UserRepo.getCount()) !== 0) {
-                    throw new Error("Dockge has been initialized. If you want to run setup again, please delete the database.");
-                }
+                // Reject before the expensive hash and before touching the database
+                server.checkSetupToken(token);
 
-                await UserRepo.create(username, generatePasswordHash(password));
+                const passwordHash = generatePasswordHash(password);
 
-                server.needSetup = false;
+                await withSetupLock(async () => {
+                    // Authoritative check, inside the critical section
+                    if ((await UserRepo.getCount()) !== 0) {
+                        throw new Error("Dockge has been initialized. If you want to run setup again, please delete the database.");
+                    }
+
+                    await UserRepo.create(username, passwordHash);
+                });
+
+                server.completeSetup();
+
+                log.info("auth", `Admin user "${username}" created. IP=${clientIP}`);
 
                 callback({
                     ok: true,
@@ -50,6 +82,7 @@ export class MainSocketHandler extends SocketHandler {
 
             } catch (e) {
                 if (e instanceof Error) {
+                    log.warn("auth", `Setup rejected: ${e.message}. IP=${clientIP}`);
                     callback({
                         ok: false,
                         msg: e.message,

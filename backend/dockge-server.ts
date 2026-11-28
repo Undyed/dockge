@@ -1,6 +1,7 @@
 import "dotenv/config";
 import { MainRouter } from "./routers/main-router";
 import * as fs from "node:fs";
+import crypto from "node:crypto";
 import { PackageJson } from "type-fest";
 import { Database } from "./database";
 import packageJSON from "../package.json";
@@ -65,6 +66,24 @@ interface ServerExtraInfo {
     [key: string]: unknown;
 }
 
+/**
+ * Compare two strings without leaking their content through timing.
+ * The length is not considered a secret.
+ * @param a First string
+ * @param b Second string
+ * @returns Whether both strings are equal
+ */
+function timingSafeEqual(a: string, b: string): boolean {
+    const bufferA = Buffer.from(a, "utf-8");
+    const bufferB = Buffer.from(b, "utf-8");
+
+    if (bufferA.length !== bufferB.length) {
+        return false;
+    }
+
+    return crypto.timingSafeEqual(bufferA, bufferB);
+}
+
 export class DockgeServer {
     app: Express;
     httpServer: http.Server;
@@ -112,6 +131,12 @@ export class DockgeServer {
      * Show Setup Page
      */
     needSetup = false;
+
+    /**
+     * One-time token required to create the first admin user.
+     * Only set while `needSetup` is true.
+     */
+    setupToken?: string;
 
     jwtSecret: string = "";
 
@@ -449,6 +474,7 @@ export class DockgeServer {
         if (userCount == 0) {
             log.info("server", "No user, need setup");
             this.needSetup = true;
+            this.initSetupToken();
         }
 
         // 初始化订阅模式
@@ -690,6 +716,55 @@ export class DockgeServer {
     async initJWTSecret(): Promise<void> {
         const value = generatePasswordHash(genSecret());
         await SettingRepo.set("jwtSecret", value, null);
+    }
+
+    /**
+     * Prepare the one-time token required to create the first admin user.
+     *
+     * Without it, whoever reaches a fresh instance first becomes the admin —
+     * which is a real risk for an instance that is exposed before it is set up.
+     * The token is either provided by the operator (DOCKGE_SETUP_TOKEN) or
+     * generated and printed to the server log, so it requires access to the
+     * container/host that runs Dockge.
+     * @returns {void}
+     */
+    private initSetupToken() {
+        this.setupToken = process.env.DOCKGE_SETUP_TOKEN || genSecret(32);
+
+        log.warn("server", "========================================================");
+        log.warn("server", "No admin user yet: a setup token is required to create one.");
+        log.warn("server", `Setup token: ${this.setupToken}`);
+        log.warn("server", `Open http://<your-host>:${this.config.port}/setup?token=${this.setupToken}`);
+        log.warn("server", "Alternatively set DOCKGE_SETUP_TOKEN to choose your own token.");
+        log.warn("server", "========================================================");
+    }
+
+    /**
+     * Check whether the client may create the first admin user.
+     * @param token Setup token sent by the client
+     * @throws {Error} Setup is not needed anymore, or the token is wrong
+     */
+    checkSetupToken(token: unknown) {
+        if (!this.needSetup) {
+            throw new Error("Dockge has been initialized. If you want to run setup again, please delete the database.");
+        }
+
+        if (!this.setupToken) {
+            throw new Error("Setup token is not available. Please check the server log.");
+        }
+
+        if (typeof token !== "string" || !timingSafeEqual(token, this.setupToken)) {
+            throw new Error("Invalid setup token");
+        }
+    }
+
+    /**
+     * Mark the first-run setup as completed and drop the setup token.
+     * @returns {void}
+     */
+    completeSetup() {
+        this.needSetup = false;
+        this.setupToken = undefined;
     }
 
     /**

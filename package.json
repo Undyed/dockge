@@ -29,7 +29,9 @@
         "test-docker-connection": "tsx ./extra/test-docker-connection.ts",
         "test:repos": "tsx ./extra/tests/repositories.test.ts",
         "test:stack-name": "tsx ./extra/tests/stack-name.test.ts",
-        "test:jwt": "tsx ./extra/tests/jwt-revocation.test.ts"
+        "test:jwt": "tsx ./extra/tests/jwt-revocation.test.ts",
+        "test:setup": "tsx ./extra/tests/setup-lock.test.ts",
+        "test": "npm run test:stack-name && npm run test:setup && npm run test:jwt"
     },
     "dependencies": {
         "@codemirror/lang-javascript": "^6.2.4",

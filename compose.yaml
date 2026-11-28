@@ -20,3 +20,8 @@ services:
     environment:
       # Tell Dockge where is your stacks directory
       - DOCKGE_STACKS_DIR=/opt/stacks
+
+      # Optional: token required to create the first admin account.
+      # If it is not set, a random token is generated and printed to the
+      # container log on the first start (docker logs <container>).
+      # - DOCKGE_SETUP_TOKEN=change-me

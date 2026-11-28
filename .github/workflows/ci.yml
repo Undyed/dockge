@@ -49,6 +49,12 @@ jobs:
       - name: Check Typescript
         run: npm run check-ts
 
+      - name: Test
+        # Linux only: the tests load the sqlite3 native module and create/remove
+        # temporary database directories, which is not reliable on Windows runners.
+        if: runner.os == 'Linux'
+        run: npm test
+
       - name: Build
         run: npm run build:frontend
       # more things can be add later like tests etc..

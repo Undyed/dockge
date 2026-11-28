@@ -1,6 +1,8 @@
 {
     "languageName": "English",
     "Create your admin account": "Create your admin account",
+    "Setup Token": "Setup Token",
+    "setupTokenHint": "Required for the first run only. Find it in the server log (docker logs <container>) or set the DOCKGE_SETUP_TOKEN environment variable.",
     "authIncorrectCreds": "Incorrect username or password.",
     "PasswordsDoNotMatch": "Passwords do not match.",
     "Repeat Password": "Repeat Password",

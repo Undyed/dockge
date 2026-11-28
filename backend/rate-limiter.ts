@@ -79,3 +79,14 @@ export const twoFaRateLimiter = new KumaRateLimiter({
     fireImmediately: true,
     errorMessage: "Too frequently, try again later."
 });
+
+/**
+ * First-run setup: only a handful of attempts per minute are ever legitimate.
+ * Mainly protects the bcrypt hashing behind the unauthenticated "setup" event.
+ */
+export const setupRateLimiter = new KumaRateLimiter({
+    tokensPerInterval: 5,
+    interval: "minute",
+    fireImmediately: true,
+    errorMessage: "Too frequently, try again later."
+});

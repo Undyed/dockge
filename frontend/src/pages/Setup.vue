@@ -23,6 +23,12 @@
                 </div>
 
                 <div class="form-floating mt-3">
+                    <input id="setupToken" v-model="token" type="password" class="form-control" :placeholder="$t('Setup Token')" required data-cy="setup-token-input">
+                    <label for="setupToken">{{ $t("Setup Token") }}</label>
+                </div>
+                <p class="form-text mt-2">{{ $t("setupTokenHint") }}</p>
+
+                <div class="form-floating mt-3">
                     <input id="floatingInput" v-model="username" type="text" class="form-control" :placeholder="$t('Username')" required data-cy="username-input">
                     <label for="floatingInput">{{ $t("Username") }}</label>
                 </div>
@@ -50,6 +56,7 @@ export default {
     data() {
         return {
             processing: false,
+            token: "",
             username: "",
             password: "",
             repeatPassword: "",
@@ -60,6 +67,12 @@ export default {
     },
     mounted() {
         // TODO: Check if it is a database setup
+
+        // The server log prints a ready-to-use link containing the setup token
+        const tokenFromUrl = this.$route.query.token;
+        if (typeof tokenFromUrl === "string") {
+            this.token = tokenFromUrl;
+        }
 
         this.$root.getSocket().emit("needSetup", (needSetup) => {
             if (! needSetup) {
@@ -81,7 +94,7 @@ export default {
                 return;
             }
 
-            this.$root.getSocket().emit("setup", this.username, this.password, (res) => {
+            this.$root.getSocket().emit("setup", this.username, this.password, this.token, (res) => {
                 this.processing = false;
                 this.$root.toastRes(res);
 
