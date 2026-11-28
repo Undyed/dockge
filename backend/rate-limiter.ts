@@ -59,11 +59,164 @@ class KumaRateLimiter {
     }
 }
 
-export const loginRateLimiter = new KumaRateLimiter({
+export interface KeyedRateLimiterOpts {
+    tokensPerInterval: number;
+    interval: RateLimiterOpts["interval"];
+    errorMessage: string;
+    /** Keys untouched for longer than this are dropped (default: 10 minutes) */
+    ttlMs?: number;
+    /** Hard cap on tracked keys (default: 10000) */
+    maxKeys?: number;
+}
+
+interface Bucket {
+    limiter: RateLimiter;
+    lastUsed: number;
+}
+
+/**
+ * Rate limiter with one bucket per key (IP address, user name, ...).
+ *
+ * The single global {@link KumaRateLimiter} that was used for logins meant one
+ * client could exhaust the shared budget and lock everybody out. Buckets are
+ * evicted lazily so that an attacker cycling through IPs cannot grow the map
+ * without bound.
+ */
+export class KeyedRateLimiter {
+    private readonly buckets = new Map<string, Bucket>();
+    private readonly opts: Required<KeyedRateLimiterOpts>;
+    private lastSweep = 0;
+
+    constructor(opts: KeyedRateLimiterOpts) {
+        this.opts = {
+            ttlMs: 10 * 60 * 1000,
+            maxKeys: 10000,
+            ...opts,
+        };
+    }
+
+    /**
+     * Should the request be passed through
+     * @param key Bucket key
+     * @param callback Called with an error object when the limit is exceeded
+     * @param num Number of tokens to remove
+     * @returns Whether the request may proceed
+     */
+    async pass(key: string, callback: KumaRateLimiterCallback, num = 1): Promise<boolean> {
+        const bucket = this.getBucket(key);
+        const remaining = await bucket.limiter.removeTokens(num);
+
+        if (remaining < 0) {
+            log.info("rate-limit", `Limit exceeded for "${key}", remaining: ${remaining}`);
+
+            if (callback) {
+                callback({
+                    ok: false,
+                    msg: this.opts.errorMessage,
+                });
+            }
+
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * Number of tracked buckets (exposed for tests and diagnostics)
+     * @returns Amount of keys currently tracked
+     */
+    get size(): number {
+        return this.buckets.size;
+    }
+
+    /**
+     * Get (or create) the bucket of a key
+     * @param key Bucket key
+     * @returns The bucket
+     */
+    private getBucket(key: string): Bucket {
+        this.sweepIfNeeded();
+
+        let bucket = this.buckets.get(key);
+
+        if (!bucket) {
+            bucket = {
+                limiter: new RateLimiter({
+                    tokensPerInterval: this.opts.tokensPerInterval,
+                    interval: this.opts.interval,
+                    fireImmediately: true,
+                }),
+                lastUsed: Date.now(),
+            };
+            this.buckets.set(key, bucket);
+        }
+
+        bucket.lastUsed = Date.now();
+
+        return bucket;
+    }
+
+    /**
+     * Drop stale buckets, at most once per minute unless the map is full
+     * @returns {void}
+     */
+    private sweepIfNeeded() {
+        const now = Date.now();
+        const overCapacity = this.buckets.size >= this.opts.maxKeys;
+
+        if (!overCapacity && now - this.lastSweep < 60 * 1000) {
+            return;
+        }
+
+        this.lastSweep = now;
+
+        for (const [ key, bucket ] of this.buckets) {
+            if (now - bucket.lastUsed > this.opts.ttlMs) {
+                this.buckets.delete(key);
+            }
+        }
+
+        // Still over capacity: drop the oldest entries until there is room
+        if (this.buckets.size >= this.opts.maxKeys) {
+            const sorted = [ ...this.buckets.entries() ].sort((a, b) => a[1].lastUsed - b[1].lastUsed);
+            const removeCount = this.buckets.size - this.opts.maxKeys + 1;
+
+            for (let i = 0; i < removeCount; i++) {
+                this.buckets.delete(sorted[i][0]);
+            }
+        }
+    }
+}
+
+/**
+ * Login attempts per client IP. Replaces the previous global limiter, which one
+ * client could exhaust to lock every user out.
+ */
+export const loginIpRateLimiter = new KeyedRateLimiter({
     tokensPerInterval: 20,
     interval: "minute",
-    fireImmediately: true,
-    errorMessage: "Too frequently, try again later."
+    errorMessage: "Too frequently, try again later.",
+});
+
+/**
+ * Login attempts per user name, so that guessing one account is limited even
+ * when the attacker rotates IPs.
+ */
+export const loginUserRateLimiter = new KeyedRateLimiter({
+    tokensPerInterval: 10,
+    interval: "minute",
+    errorMessage: "Too frequently, try again later.",
+});
+
+/**
+ * Token logins per client IP. `jwt.verify()` is cheap but not free, and this
+ * event was previously not rate limited at all.
+ */
+export const tokenLoginRateLimiter = new KeyedRateLimiter({
+    tokensPerInterval: 60,
+    interval: "minute",
+    errorMessage: "Too frequently, try again later.",
 });
 
 export const apiRateLimiter = new KumaRateLimiter({

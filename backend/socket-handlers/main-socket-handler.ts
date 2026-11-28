@@ -4,7 +4,13 @@ import { SocketHandler } from "../socket-handler.js";
 import { DockgeServer } from "../dockge-server";
 import { log } from "../log";
 import { UserRepo } from "../repositories/user-repo";
-import { loginRateLimiter, setupRateLimiter, twoFaRateLimiter } from "../rate-limiter";
+import {
+    loginIpRateLimiter,
+    loginUserRateLimiter,
+    setupRateLimiter,
+    tokenLoginRateLimiter,
+    twoFaRateLimiter
+} from "../rate-limiter";
 import { generatePasswordHash, needRehashPassword, verifyPassword } from "../password-hash";
 import { withSetupLock } from "../utils/setup-lock";
 import { generateSecret, keyUri, verifyTotp } from "../utils/totp";
@@ -98,6 +104,12 @@ export class MainSocketHandler extends SocketHandler {
 
             log.info("auth", `Login by token. IP=${clientIP}`);
 
+            // This event was previously not rate limited at all
+            if (!await tokenLoginRateLimiter.pass(clientIP, callback)) {
+                log.warn("auth", `Too many token logins from IP ${clientIP}`);
+                return;
+            }
+
             try {
                 const decoded = jwt.verify(token, server.jwtSecret) as JWTDecoded;
 
@@ -162,9 +174,15 @@ export class MainSocketHandler extends SocketHandler {
                 return;
             }
 
-            // Login Rate Limit
-            if (!await loginRateLimiter.pass(callback)) {
-                log.info("auth", `Too many failed requests for user ${data.username}. IP=${clientIP}`);
+            // Rate limit per client and per account, so that one client can
+            // neither lock everybody out nor brute force a single account freely
+            if (!await loginIpRateLimiter.pass(clientIP, callback)) {
+                log.warn("auth", `Too many login attempts from IP ${clientIP}`);
+                return;
+            }
+
+            if (typeof data.username === "string" && !await loginUserRateLimiter.pass(data.username, callback)) {
+                log.warn("auth", `Too many login attempts for user ${data.username}. IP=${clientIP}`);
                 return;
             }
 
