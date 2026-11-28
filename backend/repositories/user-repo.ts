@@ -8,6 +8,7 @@ export interface UserRow {
     twofa_status?: number;
     twofa_secret?: string;
     twofa_last_token?: string;
+    jwt_version?: number;
 }
 
 export class UserRepo {
@@ -29,6 +30,14 @@ export class UserRepo {
 
     static async updateTwofaLastToken(id: number, token: string): Promise<void> {
         await db("user").where({ id }).update({ twofa_last_token: token });
+    }
+
+    /**
+     * Invalidate every JWT that was issued before this call.
+     * @param id User ID
+     */
+    static async bumpJwtVersion(id: number): Promise<void> {
+        await db("user").where({ id }).increment("jwt_version", 1);
     }
 
     static async getCount(): Promise<number> {

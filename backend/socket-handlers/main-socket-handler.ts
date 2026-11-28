@@ -5,10 +5,11 @@ import { DockgeServer } from "../dockge-server";
 import { log } from "../log";
 import { UserRepo } from "../repositories/user-repo";
 import { loginRateLimiter } from "../rate-limiter";
-import { generatePasswordHash, needRehashPassword, shake256, SHAKE256_LENGTH, verifyPassword } from "../password-hash";
+import { generatePasswordHash, needRehashPassword, verifyPassword } from "../password-hash";
 import { User } from "../models/user";
 import {
     callbackError,
+    callbackResult,
     checkLogin,
     DockgeSocket,
     doubleCheckPassword,
@@ -71,10 +72,9 @@ export class MainSocketHandler extends SocketHandler {
                 const user = await UserRepo.getByUsernameActive(decoded.username) as unknown as User;
 
                 if (user) {
-                    // Check if the password changed
-                    if (decoded.h !== shake256(user.password, SHAKE256_LENGTH)) {
-                        throw new Error("The token is invalid due to password change or old token");
-                    }
+                    // Check that the token still belongs to the current user state
+                    // (not revoked by a logout, not issued before a password change)
+                    User.assertTokenBelongsToUser(decoded, user);
 
                     log.debug("auth", "afterLogin");
                     await server.afterLogin(socket, user);
@@ -194,6 +194,35 @@ export class MainSocketHandler extends SocketHandler {
                 });
             }
 
+        });
+
+        // Logout
+        // Bumps the token version so that every token issued so far stops
+        // working, then detaches this socket and kicks the other devices.
+        socket.on("logout", async (callback) => {
+            try {
+                checkLogin(socket);
+
+                const userID = socket.userID;
+
+                await UserRepo.bumpJwtVersion(userID);
+
+                // This socket must not stay authenticated after logging out
+                (socket as { userID?: number }).userID = undefined;
+
+                log.info("auth", `User ${userID} logged out, all issued tokens revoked`);
+
+                callbackResult({
+                    ok: true,
+                }, callback);
+
+                // Other devices are still authenticated by their live socket,
+                // so they have to be disconnected as well.
+                server.disconnectAllSocketClients(userID, socket.id);
+
+            } catch (e) {
+                callbackError(e, callback);
+            }
         });
 
         // Change Password

@@ -11,6 +11,8 @@ import { AgentManager } from "./agent-manager";
 export interface JWTDecoded {
     username : string;
     h? : string;
+    /** Token version, bumped on logout/password change to revoke the token */
+    v? : number;
 }
 
 export interface DockgeSocket extends Socket {
