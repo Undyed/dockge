@@ -46,6 +46,7 @@ import type { SubscriptionIntegration } from "./subscription-integration";
 import { DockerEventMonitor } from "./docker-event-monitor";
 import { StatsProvider } from "./stats-provider";
 import { evaluateDisableAuth } from "./utils/insecure-config";
+import { buildSecurityHeaders } from "./utils/security-headers";
 
 interface ServerInfo {
     version?: string;
@@ -240,6 +241,18 @@ export class DockgeServer {
 
         // Create express
         this.app = express();
+
+        // Security headers for the web UI (no framing, no inline scripts, HSTS on TLS)
+        const securityHeaders = buildSecurityHeaders({
+            isSSL: Boolean(this.config.sslKey && this.config.sslCert),
+            isDev,
+        });
+        this.app.use((_request, response, next) => {
+            for (const [ name, value ] of Object.entries(securityHeaders)) {
+                response.setHeader(name, value);
+            }
+            next();
+        });
 
         // Create HTTP server
         if (this.config.sslKey && this.config.sslCert) {
