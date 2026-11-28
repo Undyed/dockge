@@ -556,20 +556,19 @@ export class DockgeServer {
      * @returns
      */
     async sendInfo(socket: Socket, hideVersion = false) {
-        let versionProperty;
-        let latestVersionProperty;
-        let isContainer;
-
-        if (!hideVersion) {
-            versionProperty = packageJSON.version;
-            latestVersionProperty = checkVersion.latestVersion;
-            isContainer = (process.env.DOCKGE_IS_CONTAINER === "1");
+        if (hideVersion) {
+            // Before login the client only needs to know that the socket is up.
+            // Version, primary hostname and feature flags are all withheld: an
+            // unauthenticated visitor should not be able to fingerprint the
+            // installation or learn its internal host name.
+            socket.emit("info", {});
+            return;
         }
 
         const serverInfo: ServerInfo = {
-            version: versionProperty,
-            latestVersion: latestVersionProperty,
-            isContainer,
+            version: packageJSON.version,
+            latestVersion: checkVersion.latestVersion,
+            isContainer: (process.env.DOCKGE_IS_CONTAINER === "1"),
             primaryHostname: await Settings.get("primaryHostname"),
             //serverTimezoneOffset: this.getTimezoneOffset(),
         };
