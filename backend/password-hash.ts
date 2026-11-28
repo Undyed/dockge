@@ -33,6 +33,15 @@ export function needRehashPassword(hash : string) : boolean {
 export const SHAKE256_LENGTH = 16;
 
 /**
+ * A bcrypt hash nobody knows the plaintext of.
+ *
+ * It is compared against when the requested user does not exist, so that a
+ * missing account takes as long as a wrong password. Without this, response
+ * time reveals which usernames are valid.
+ */
+export const DUMMY_PASSWORD_HASH = "$2a$10$ZCr.VvX2QLBlrVW/HC6jquaiMTnhxmV/G2DmaZ7oXCIiLUVDDoM0.";
+
+/**
  * @param {string} data The data to be hashed
  * @param {number} len Output length of the hash
  * @returns {string} The hashed data in hex format

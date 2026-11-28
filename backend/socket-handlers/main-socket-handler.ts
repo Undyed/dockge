@@ -11,7 +11,7 @@ import {
     tokenLoginRateLimiter,
     twoFaRateLimiter
 } from "../rate-limiter";
-import { generatePasswordHash, needRehashPassword, verifyPassword } from "../password-hash";
+import { DUMMY_PASSWORD_HASH, generatePasswordHash, needRehashPassword, verifyPassword } from "../password-hash";
 import { withSetupLock } from "../utils/setup-lock";
 import { generateSecret, keyUri, verifyTotp } from "../utils/totp";
 import { User } from "../models/user";
@@ -518,7 +518,15 @@ export class MainSocketHandler extends SocketHandler {
         const userRow = await UserRepo.getByUsernameActive(username);
         const user = userRow as unknown as User;
 
-        if (user && verifyPassword(password, user.password)) {
+        if (!user) {
+            // Compare against a dummy hash so that a non-existent account costs
+            // the same as a wrong password; otherwise response time reveals
+            // which usernames exist.
+            verifyPassword(password, DUMMY_PASSWORD_HASH);
+            return null;
+        }
+
+        if (verifyPassword(password, user.password)) {
             // Upgrade the hash to bcrypt
             if (needRehashPassword(user.password)) {
                 await UserRepo.updatePasswordById(user.id, generatePasswordHash(password));
