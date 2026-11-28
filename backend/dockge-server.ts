@@ -45,6 +45,7 @@ import { DockerClient } from "./docker-client";
 import type { SubscriptionIntegration } from "./subscription-integration";
 import { DockerEventMonitor } from "./docker-event-monitor";
 import { StatsProvider } from "./stats-provider";
+import { evaluateDisableAuth } from "./utils/insecure-config";
 
 interface ServerInfo {
     version?: string;
@@ -480,6 +481,9 @@ export class DockgeServer {
         // 初始化订阅模式
         await this.initSubscriptionMode();
 
+        // Refuse to start with a configuration that silently grants admin access
+        await this.checkInsecureConfig();
+
         // Listen
         this.httpServer.listen(this.config.port, this.config.hostname, async () => {
             if (this.config.hostname) {
@@ -716,6 +720,30 @@ export class DockgeServer {
     async initJWTSecret(): Promise<void> {
         const value = generatePasswordHash(genSecret());
         await SettingRepo.set("jwtSecret", value, null);
+    }
+
+    /**
+     * Refuse to start when `disableAuth` would silently turn every visitor into
+     * an admin, unless the operator explicitly accepted that risk.
+     * @returns {Promise<void>}
+     */
+    private async checkInsecureConfig() {
+        const decision = evaluateDisableAuth({
+            disableAuth: await Settings.get("disableAuth"),
+            hostname: this.config.hostname,
+            allowInsecure: process.env.DOCKGE_INSECURE_DISABLE_AUTH === "true",
+        });
+
+        if (!decision) {
+            return;
+        }
+
+        if (decision.block) {
+            log.error("auth", decision.message);
+            process.exit(1);
+        }
+
+        log.warn("auth", decision.message);
     }
 
     /**
