@@ -7,6 +7,22 @@ import { Stack } from "../stack";
 import { AgentSocketHandler } from "../agent-socket-handler";
 import { AgentSocket } from "../../common/agent-socket";
 import { EventPublisher } from "../event-publisher";
+import { isTerminalOwnedBy } from "../utils/terminal-access";
+
+/**
+ * Terminals are namespaced by endpoint, so a socket may only touch the ones that
+ * belong to its own endpoint. Without this check any client could read from or
+ * write into another instance's terminal by guessing the name.
+ * @param socket Client socket
+ * @param terminalName Terminal name to check
+ * @throws {ValidationError} The terminal belongs to another endpoint
+ */
+function assertTerminalAccess(socket: DockgeSocket, terminalName: string) {
+    if (!isTerminalOwnedBy(socket.endpoint, terminalName)) {
+        log.warn("terminal", `Blocked cross-endpoint terminal access: ${terminalName} (endpoint: "${socket.endpoint}")`);
+        throw new ValidationError("Terminal does not belong to this Dockge instance.");
+    }
+}
 
 export class TerminalSocketHandler extends AgentSocketHandler {
     create(socket: DockgeSocket, server: DockgeServer, agentSocket: AgentSocket) {
@@ -22,6 +38,8 @@ export class TerminalSocketHandler extends AgentSocketHandler {
                 if (typeof (cmd) !== "string") {
                     throw new Error("Command must be a string.");
                 }
+
+                assertTerminalAccess(socket, terminalName);
 
                 let terminal = Terminal.getTerminal(terminalName);
                 if (terminal instanceof InteractiveTerminal) {
@@ -133,6 +151,8 @@ export class TerminalSocketHandler extends AgentSocketHandler {
                     throw new ValidationError("Terminal name must be a string.");
                 }
 
+                assertTerminalAccess(socket, terminalName);
+
                 // 优先检查 SubscriptionTerminal（新的终端类型）
                 // 这样可以兼容 updateStack 等使用 SubscriptionTerminal 的场景
                 let buffer: string = "";
@@ -203,6 +223,8 @@ export class TerminalSocketHandler extends AgentSocketHandler {
                 if (typeof terminalName !== "string") {
                     throw new Error("Terminal name must be a string.");
                 }
+
+                assertTerminalAccess(socket, terminalName);
 
                 if (typeof rows !== "number") {
                     throw new Error("Command must be a number.");

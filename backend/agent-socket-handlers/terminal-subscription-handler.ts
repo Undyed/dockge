@@ -6,6 +6,7 @@ import { AgentSocket } from "../../common/agent-socket";
 import { EventPublisher } from "../event-publisher";
 import { SubscriptionTerminal } from "../terminal-subscription";
 import { Terminal } from "../terminal";
+import { isTerminalOwnedBy } from "../utils/terminal-access";
 
 export class TerminalSubscriptionHandler extends AgentSocketHandler {
     private eventPublisher: EventPublisher;
@@ -32,6 +33,12 @@ export class TerminalSubscriptionHandler extends AgentSocketHandler {
                 const terminalName = this.parseTerminalNameFromTopic(topic);
                 if (!terminalName) {
                     throw new ValidationError("Invalid terminal topic format.");
+                }
+
+                // A socket may only subscribe to terminals of its own endpoint
+                if (!isTerminalOwnedBy(socket.endpoint, terminalName)) {
+                    log.warn("TerminalSubscriptionHandler", `Blocked cross-endpoint subscription: ${topic} (endpoint: "${socket.endpoint}")`);
+                    throw new ValidationError("Terminal does not belong to this Dockge instance.");
                 }
 
                 // 订阅主题
@@ -70,6 +77,15 @@ export class TerminalSubscriptionHandler extends AgentSocketHandler {
                 }
 
                 log.debug("TerminalSubscriptionHandler", `Socket ${socket.id} unsubscribing from topic: ${topic}`);
+
+                const terminalName = this.parseTerminalNameFromTopic(topic);
+                if (!terminalName) {
+                    throw new ValidationError("Invalid terminal topic format.");
+                }
+
+                if (!isTerminalOwnedBy(socket.endpoint, terminalName)) {
+                    throw new ValidationError("Terminal does not belong to this Dockge instance.");
+                }
 
                 this.eventPublisher.unsubscribe(topic, socket);
 
