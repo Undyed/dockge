@@ -6,6 +6,7 @@ import { DockgeServer } from "../../backend/dockge-server";
 import { SettingRepo } from "../../backend/repositories/setting-repo";
 import { UserRepo } from "../../backend/repositories/user-repo";
 import { AgentRepo } from "../../backend/repositories/agent-repo";
+import { db } from "../../backend/db/knex";
 
 async function main() {
     const tmpDir = path.join(process.cwd(), "tmp", "repo-tests-" + Date.now());
@@ -76,9 +77,16 @@ async function testUsers() {
 async function testAgents() {
     const agent = await AgentRepo.create("http://127.0.0.1:5001", "u", "p");
     assert.ok(agent.url.includes("127.0.0.1"), "agent url should match");
+    assert.strictEqual(agent.password, "p", "create() should return the plaintext password");
 
     const list = await AgentRepo.list();
     assert.ok(list.length >= 1, "agent list should contain created agent");
+    assert.strictEqual(list[0].password, "p", "list() should decrypt the password");
+
+    // The stored value must not be plaintext
+    const stored = await db("agent").where({ url: "http://127.0.0.1:5001" }).first() as { password: string } | undefined;
+    assert.ok(stored, "agent row should exist");
+    assert.ok(stored.password.startsWith("enc:v1:"), "agent password must be stored encrypted");
 
     await AgentRepo.removeByUrl("http://127.0.0.1:5001");
     const list2 = await AgentRepo.list();

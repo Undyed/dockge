@@ -31,10 +31,22 @@ export class AgentManager {
         return this._firstConnectTime;
     }
 
+    /**
+     * Warn when credentials would be sent over an unencrypted connection
+     * @param obj Parsed agent URL
+     */
+    private warnIfInsecure(obj: URL) {
+        if (obj.protocol !== "https:" && obj.protocol !== "wss:") {
+            log.warn("agent-manager", `Connecting to ${obj.host} over ${obj.protocol} — the agent credentials are sent in clear text. Use HTTPS for agents outside your trusted network.`);
+        }
+    }
+
     test(url: string, username: string, password: string): Promise<void> {
         return new Promise((resolve, reject) => {
             let obj = new URL(url);
             let endpoint = obj.host;
+
+            this.warnIfInsecure(obj);
 
             if (!endpoint) {
                 reject(new Error("Invalid Dockge URL"));
@@ -107,6 +119,8 @@ export class AgentManager {
     connect(url: string, username: string, password: string) {
         let obj = new URL(url);
         let endpoint = obj.host;
+
+        this.warnIfInsecure(obj);
 
         this.socket.emit("agentStatus", {
             endpoint: endpoint,

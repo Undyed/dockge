@@ -33,7 +33,8 @@
         "test:setup": "tsx ./extra/tests/setup-lock.test.ts",
         "test:totp": "tsx ./extra/tests/totp.test.ts",
         "test:insecure-config": "tsx ./extra/tests/insecure-config.test.ts",
-        "test": "npm run test:stack-name && npm run test:setup && npm run test:totp && npm run test:insecure-config && npm run test:jwt"
+        "test:secret-box": "tsx ./extra/tests/secret-box.test.ts",
+        "test": "npm run test:stack-name && npm run test:setup && npm run test:totp && npm run test:insecure-config && npm run test:secret-box && npm run test:jwt && npm run test:repos"
     },
     "dependencies": {
         "@codemirror/lang-javascript": "^6.2.4",
