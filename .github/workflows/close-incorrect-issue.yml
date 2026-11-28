@@ -22,4 +22,10 @@ jobs:
         node-version: ${{ matrix.node-version }}
 
     - name: Close Incorrect Issue
-      run: node extra/close-incorrect-issue.js ${{ secrets.GITHUB_TOKEN }} ${{ github.event.issue.number }} ${{ github.event.issue.user.login }}
+      env:
+        # Passed through the environment: a token in the command line would show
+        # up in the process list and in the workflow logs
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        ISSUE_NUMBER: ${{ github.event.issue.number }}
+        ISSUE_AUTHOR: ${{ github.event.issue.user.login }}
+      run: node extra/close-incorrect-issue.js

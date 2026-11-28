@@ -65,9 +65,17 @@ export async function run(token, issueNumber, username, client) {
 
 // Only run if this file is executed directly
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-    const token = process.argv[2];
-    const issueNumber = process.argv[3];
-    const username = process.argv[4];
+    // Read from the environment instead of argv: a token passed on the command
+    // line is visible in the process list and in workflow logs.
+    const token = process.env.GITHUB_TOKEN;
+    const issueNumber = process.env.ISSUE_NUMBER;
+    const username = process.env.ISSUE_AUTHOR;
+
+    if (!token || !issueNumber || !username) {
+        console.error("GITHUB_TOKEN, ISSUE_NUMBER and ISSUE_AUTHOR must be set");
+        process.exit(1);
+    }
+
     run(token, issueNumber, username).catch(() => {
         process.exit(1);
     });
