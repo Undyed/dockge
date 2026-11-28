@@ -1,9 +1,15 @@
 name: Nightly Release
 
+# NOTE(fork): 本工作流来自上游 #915，镜像名与凭据均按上游仓库写死
+# （推到 louislam/dockge:nightly 与 ghcr.io/louislam/dockge:nightly）。
+# 在 fork 中需先完成以下配置，否则执行必然失败，因此默认关闭定时触发：
+#   1. 将 package.json 的 release-nightly 脚本改为本 fork 自己的镜像名
+#   2. 配置 secrets：DOCKERHUB_USERNAME / DOCKERHUB_TOKEN / GHCR_TOKEN
+# 配置完成后可恢复下方 schedule 段。
 on:
-  schedule:
-    # Runs at 2:00 AM UTC every day
-    - cron: "0 2 * * *"
+  # schedule:
+  #   # Runs at 2:00 AM UTC every day
+  #   - cron: "0 2 * * *"
   workflow_dispatch:  # Allow manual trigger
 
 permissions: {}
