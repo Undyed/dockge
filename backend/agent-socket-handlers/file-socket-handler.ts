@@ -6,25 +6,28 @@ import { log } from "../log";
 import fs from "fs/promises";
 import type { Stats } from "fs";
 import path from "path";
+import { resolveInside } from "../utils/safe-path";
 
 export class FileSocketHandler extends AgentSocketHandler {
     create(socket: DockgeSocket, server: DockgeServer, agentSocket: AgentSocket) {
         const stacksRoot = path.resolve(server.stacksDir);
 
-        const resolveStackDir = (stackName: string) => {
-            const stackDir = path.resolve(stacksRoot, stackName);
-            if (stackDir === stacksRoot || !stackDir.startsWith(stacksRoot + path.sep)) {
+        // Both helpers follow symlinks: a link inside the stacks directory must
+        // not be usable to read or write files outside of it.
+        const resolveStackDir = async (stackName: string) => {
+            try {
+                return await resolveInside(stacksRoot, stackName, "Invalid stack name");
+            } catch {
                 throw new ValidationError("Invalid stack name");
             }
-            return stackDir;
         };
 
-        const resolveStackFilePath = (stackDir: string, filePath: string) => {
-            const resolvedPath = path.resolve(stackDir, filePath);
-            if (resolvedPath === stackDir || !resolvedPath.startsWith(stackDir + path.sep)) {
+        const resolveStackFilePath = async (stackDir: string, filePath: string) => {
+            try {
+                return await resolveInside(stackDir, filePath, "Invalid file path");
+            } catch {
                 throw new ValidationError("Invalid file path");
             }
-            return resolvedPath;
         };
 
         // Read custom file
@@ -39,8 +42,8 @@ export class FileSocketHandler extends AgentSocketHandler {
                     throw new ValidationError("File path must be a string");
                 }
 
-                const stackDir = resolveStackDir(stackName);
-                const resolvedPath = resolveStackFilePath(stackDir, filePath);
+                const stackDir = await resolveStackDir(stackName);
+                const resolvedPath = await resolveStackFilePath(stackDir, filePath);
 
                 // Check if file exists and get stats
                 let stats: Stats;
@@ -79,8 +82,8 @@ export class FileSocketHandler extends AgentSocketHandler {
                     throw new ValidationError("Content must be a string");
                 }
 
-                const stackDir = resolveStackDir(stackName);
-                const resolvedPath = resolveStackFilePath(stackDir, filePath);
+                const stackDir = await resolveStackDir(stackName);
+                const resolvedPath = await resolveStackFilePath(stackDir, filePath);
 
                 // Write file content
                 await fs.writeFile(resolvedPath, content, "utf-8");
@@ -105,7 +108,7 @@ export class FileSocketHandler extends AgentSocketHandler {
                     throw new ValidationError("Stack name must be a string");
                 }
 
-                const stackDir = resolveStackDir(stackName);
+                const stackDir = await resolveStackDir(stackName);
                 log.debug("file-socket-handler", `Stack directory: ${stackDir}`);
 
                 // Check if directory exists
@@ -163,8 +166,8 @@ export class FileSocketHandler extends AgentSocketHandler {
                     throw new ValidationError("File path must be a string");
                 }
 
-                const stackDir = resolveStackDir(stackName);
-                const resolvedPath = resolveStackFilePath(stackDir, filePath);
+                const stackDir = await resolveStackDir(stackName);
+                const resolvedPath = await resolveStackFilePath(stackDir, filePath);
 
                 // Check if file exists
                 try {

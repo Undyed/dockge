@@ -36,7 +36,8 @@
         "test:secret-box": "tsx ./extra/tests/secret-box.test.ts",
         "test:terminal-access": "tsx ./extra/tests/terminal-access.test.ts",
         "test:rate-limiter": "tsx ./extra/tests/keyed-rate-limiter.test.ts",
-        "test": "npm run test:stack-name && npm run test:setup && npm run test:totp && npm run test:insecure-config && npm run test:secret-box && npm run test:terminal-access && npm run test:rate-limiter && npm run test:jwt && npm run test:repos"
+        "test:safe-path": "tsx ./extra/tests/safe-path.test.ts",
+        "test": "npm run test:stack-name && npm run test:setup && npm run test:totp && npm run test:insecure-config && npm run test:secret-box && npm run test:terminal-access && npm run test:rate-limiter && npm run test:safe-path && npm run test:jwt && npm run test:repos"
     },
     "dependencies": {
         "@codemirror/lang-javascript": "^6.2.4",
