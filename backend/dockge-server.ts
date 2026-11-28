@@ -47,6 +47,7 @@ import { DockerEventMonitor } from "./docker-event-monitor";
 import { StatsProvider } from "./stats-provider";
 import { evaluateDisableAuth } from "./utils/insecure-config";
 import { buildSecurityHeaders } from "./utils/security-headers";
+import { checkSocketOrigin } from "./utils/origin-check";
 
 interface ServerInfo {
     version?: string;
@@ -294,37 +295,33 @@ export class DockgeServer {
         this.io = new socketIO.Server(this.httpServer, {
             cors,
             allowRequest: (req, callback) => {
-                let isOriginValid = true;
-                const bypass = isDev || process.env.UPTIME_KUMA_WS_ORIGIN_CHECK === "bypass";
+                // DOCKGE_WS_ORIGIN_CHECK=bypass disables the check; the
+                // UPTIME_KUMA_* name is a leftover from the upstream project and
+                // is still honoured for existing deployments.
+                const legacyBypass = process.env.UPTIME_KUMA_WS_ORIGIN_CHECK === "bypass";
+                const bypass = isDev
+                    || process.env.DOCKGE_WS_ORIGIN_CHECK === "bypass"
+                    || legacyBypass;
 
-                if (!bypass) {
-                    let host = req.headers.host;
-
-                    // If this is set, it means the request is from the browser
-                    let origin = req.headers.origin;
-
-                    // If this is from the browser, check if the origin is allowed
-                    if (origin) {
-                        try {
-                            let originURL = new URL(origin);
-
-                            if (host !== originURL.host) {
-                                isOriginValid = false;
-                                log.error("auth", `Origin (${origin}) does not match host (${host}), IP: ${req.socket.remoteAddress}`);
-                            }
-                        } catch (e) {
-                            // Invalid origin url, probably not from browser
-                            isOriginValid = false;
-                            log.error("auth", `Invalid origin url (${origin}), IP: ${req.socket.remoteAddress}`);
-                        }
-                    } else {
-                        log.info("auth", `Origin is not set, IP: ${req.socket.remoteAddress}`);
-                    }
-                } else {
-                    log.debug("auth", "Origin check is bypassed");
+                if (legacyBypass && process.env.DOCKGE_WS_ORIGIN_CHECK !== "bypass") {
+                    log.warn("auth", "UPTIME_KUMA_WS_ORIGIN_CHECK is deprecated, use DOCKGE_WS_ORIGIN_CHECK instead");
                 }
 
-                callback(null, isOriginValid);
+                if (bypass) {
+                    log.debug("auth", "Origin check is bypassed");
+                    callback(null, true);
+                    return;
+                }
+
+                const result = checkSocketOrigin(req.headers.origin, req.headers.host);
+
+                if (!result.allowed) {
+                    log.error("auth", `${result.reason}, IP: ${req.socket.remoteAddress}`);
+                } else if (!req.headers.origin) {
+                    log.info("auth", `Origin is not set, IP: ${req.socket.remoteAddress}`);
+                }
+
+                callback(null, result.allowed);
             }
         });
 

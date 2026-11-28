@@ -39,7 +39,8 @@
         "test:safe-path": "tsx ./extra/tests/safe-path.test.ts",
         "test:headers": "tsx ./extra/tests/security-headers.test.ts",
         "test:password": "tsx ./extra/tests/password-hash.test.ts",
-        "test": "npm run test:stack-name && npm run test:setup && npm run test:totp && npm run test:insecure-config && npm run test:secret-box && npm run test:terminal-access && npm run test:rate-limiter && npm run test:safe-path && npm run test:headers && npm run test:password && npm run test:jwt && npm run test:repos"
+        "test:origin": "tsx ./extra/tests/origin-check.test.ts",
+        "test": "npm run test:stack-name && npm run test:setup && npm run test:totp && npm run test:insecure-config && npm run test:secret-box && npm run test:terminal-access && npm run test:rate-limiter && npm run test:safe-path && npm run test:headers && npm run test:password && npm run test:origin && npm run test:jwt && npm run test:repos"
     },
     "dependencies": {
         "@codemirror/lang-javascript": "^6.2.4",
