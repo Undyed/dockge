@@ -745,7 +745,7 @@ export default {
                 history.diskWrite.push(diskWrite);
 
                 // Keep up to 600 points (approx 50 mins at 5s interval)
-                ["cpu", "mem", "netIn", "netOut", "netInSpeed", "netOutSpeed", "diskRead", "diskWrite"].forEach(key => {
+                [ "cpu", "mem", "netIn", "netOut", "netInSpeed", "netOutSpeed", "diskRead", "diskWrite" ].forEach(key => {
                     if (history[key].length > 600) {
                         history[key].shift();
                     }
@@ -754,7 +754,9 @@ export default {
         },
 
         parseSize(sizeStr) {
-            if (typeof sizeStr !== "string") return 0;
+            if (typeof sizeStr !== "string") {
+                return 0;
+            }
             const units = {
                 "b": 1,
                 "kb": 1000,
@@ -767,7 +769,9 @@ export default {
                 "tib": 1024 * 1024 * 1024 * 1024,
             };
             const match = sizeStr.toLowerCase().match(/^(\d+(?:\.\d+)?)\s*([a-z]+)$/);
-            if (!match) return 0;
+            if (!match) {
+                return 0;
+            }
             const value = parseFloat(match[1]);
             const unit = match[2];
             return value * (units[unit] || 1);
@@ -786,23 +790,31 @@ export default {
         },
 
         getNetIOPart(netIO, index) {
-            if (typeof netIO !== "string") return "0B";
+            if (typeof netIO !== "string") {
+                return "0B";
+            }
             const parts = netIO.split(" / ");
             return parts[index] || "0B";
         },
 
         formatBytes(bytes) {
-            if (bytes === 0) return "0B";
+            if (bytes === 0) {
+                return "0B";
+            }
             const k = 1024;
-            const sizes = ["B", "KB", "MB", "GB", "TB", "PB"];
+            const sizes = [ "B", "KB", "MB", "GB", "TB", "PB" ];
             const i = Math.floor(Math.log(bytes) / Math.log(k));
             return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + sizes[i];
         },
 
         getUsageClass(perc) {
             const usage = Number.isFinite(perc) ? perc : 0;
-            if (usage > 80) return "bg-danger";
-            if (usage > 50) return "bg-warning";
+            if (usage > 80) {
+                return "bg-danger";
+            }
+            if (usage > 50) {
+                return "bg-warning";
+            }
             return "bg-primary";
         },
         startServiceStatusTimeout() {

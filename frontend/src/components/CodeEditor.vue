@@ -1,7 +1,7 @@
 <template>
     <div class="code-editor-wrapper" :class="{ 'read-only': readonly }">
         <Codemirror
-            v-model="modelValue"
+            :model-value="modelValue"
             :style="editorStyle"
             :autofocus="autofocus"
             :indent-with-tab="true"
@@ -91,35 +91,63 @@ import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
 import { tags } from "@lezer/highlight";
 
 const lightHighlightStyle = HighlightStyle.define([
-    { tag: tags.keyword, color: "#d73a49" },
-    { tag: tags.comment, color: "#6a737d", fontStyle: "italic" },
-    { tag: tags.string, color: "#0d7377" },
-    { tag: tags.number, color: "#c7254e" },
-    { tag: tags.bool, color: "#c7254e" },
-    { tag: tags.null, color: "#c7254e" },
-    { tag: tags.propertyName, color: "#005cc5" },
-    { tag: tags.variableName, color: "#e36209" },
-    { tag: tags.function(tags.variableName), color: "#6f42c1" },
-    { tag: tags.operator, color: "#6f42c1" },
-    { tag: tags.punctuation, color: "#5a6c7d" },
-    { tag: tags.definition(tags.propertyName), color: "#005cc5" },
-    { tag: tags.atom, color: "#c7254e" },
+    { tag: tags.keyword,
+        color: "#d73a49" },
+    { tag: tags.comment,
+        color: "#6a737d",
+        fontStyle: "italic" },
+    { tag: tags.string,
+        color: "#0d7377" },
+    { tag: tags.number,
+        color: "#c7254e" },
+    { tag: tags.bool,
+        color: "#c7254e" },
+    { tag: tags.null,
+        color: "#c7254e" },
+    { tag: tags.propertyName,
+        color: "#005cc5" },
+    { tag: tags.variableName,
+        color: "#e36209" },
+    { tag: tags.function(tags.variableName),
+        color: "#6f42c1" },
+    { tag: tags.operator,
+        color: "#6f42c1" },
+    { tag: tags.punctuation,
+        color: "#5a6c7d" },
+    { tag: tags.definition(tags.propertyName),
+        color: "#005cc5" },
+    { tag: tags.atom,
+        color: "#c7254e" },
 ]);
 
 const darkHighlightStyle = HighlightStyle.define([
-    { tag: tags.keyword, color: "#ff7b72" },
-    { tag: tags.comment, color: "#8b949e", fontStyle: "italic" },
-    { tag: tags.string, color: "#a5d6ff" },
-    { tag: tags.number, color: "#79c0ff" },
-    { tag: tags.bool, color: "#79c0ff" },
-    { tag: tags.null, color: "#79c0ff" },
-    { tag: tags.propertyName, color: "#7ee787" },
-    { tag: tags.variableName, color: "#ffa657" },
-    { tag: tags.function(tags.variableName), color: "#d2a8ff" },
-    { tag: tags.operator, color: "#ff7b72" },
-    { tag: tags.punctuation, color: "#c9d1d9" },
-    { tag: tags.definition(tags.propertyName), color: "#7ee787" },
-    { tag: tags.atom, color: "#79c0ff" },
+    { tag: tags.keyword,
+        color: "#ff7b72" },
+    { tag: tags.comment,
+        color: "#8b949e",
+        fontStyle: "italic" },
+    { tag: tags.string,
+        color: "#a5d6ff" },
+    { tag: tags.number,
+        color: "#79c0ff" },
+    { tag: tags.bool,
+        color: "#79c0ff" },
+    { tag: tags.null,
+        color: "#79c0ff" },
+    { tag: tags.propertyName,
+        color: "#7ee787" },
+    { tag: tags.variableName,
+        color: "#ffa657" },
+    { tag: tags.function(tags.variableName),
+        color: "#d2a8ff" },
+    { tag: tags.operator,
+        color: "#ff7b72" },
+    { tag: tags.punctuation,
+        color: "#c9d1d9" },
+    { tag: tags.definition(tags.propertyName),
+        color: "#7ee787" },
+    { tag: tags.atom,
+        color: "#79c0ff" },
 ]);
 
 export type LanguageType = "yaml" | "javascript" | "env" | "text";
@@ -155,7 +183,7 @@ export default defineComponent({
             default: true,
         },
     },
-    emits: ["update:modelValue", "change", "focus", "blur", "ready"],
+    emits: [ "update:modelValue", "change", "focus", "blur", "ready" ],
     setup(props, { emit }) {
         const view = shallowRef<EditorView>();
 
@@ -194,9 +222,9 @@ export default defineComponent({
         // 主题扩展
         const themeExtensions = computed((): Extension[] => {
             if (isDark.value) {
-                return [darkTheme, syntaxHighlighting(darkHighlightStyle)];
+                return [ darkTheme, syntaxHighlighting(darkHighlightStyle) ];
             } else {
-                return [lightTheme, syntaxHighlighting(lightHighlightStyle)];
+                return [ lightTheme, syntaxHighlighting(lightHighlightStyle) ];
             }
         });
 
@@ -206,7 +234,7 @@ export default defineComponent({
             return [
                 ...baseExtensions.value,
                 ...themeExtensions.value,
-                ...(Array.isArray(langExt) ? langExt : [langExt]),
+                ...(Array.isArray(langExt) ? langExt : [ langExt ]),
             ];
         });
 

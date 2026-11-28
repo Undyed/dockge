@@ -41,20 +41,22 @@ async function main() {
             table.integer("parent_id").unsigned().references("id").inTable("parent").onDelete("CASCADE");
         });
 
-        await db("parent").insert({ id: 1, name: "parent1" });
-        await db("child").insert({ id: 1, parent_id: 1 });
+        await db("parent").insert({ id: 1,
+            name: "parent1" });
+        await db("child").insert({ id: 1,
+            parent_id: 1 });
 
         // Test cascade delete
         await db("parent").where({ id: 1 }).delete();
         const childCount = await db("child").count("id as count").first();
-        assert.strictEqual(Number((childCount as any).count), 0, "Child record should be deleted by CASCADE");
+        assert.strictEqual(Number((childCount as { count?: number | string }).count), 0, "Child record should be deleted by CASCADE");
 
         // 2. Test WAL Mode
         console.log("Testing WAL Mode...");
         const journalMode = await db.raw("PRAGMA journal_mode");
         // SQLite returns journal_mode as an object/array depending on driver
         const mode = journalMode[0].journal_mode || journalMode[0].rows?.[0]?.journal_mode;
-        assert.ok(["wal", "WAL"].includes(mode), `Expected WAL mode, got ${mode}`);
+        assert.ok([ "wal", "WAL" ].includes(mode), `Expected WAL mode, got ${mode}`);
 
         // 3. Test Concurrent Access (Basic)
         console.log("Testing Concurrent Access...");
@@ -64,7 +66,7 @@ async function main() {
         }
         await Promise.all(promises);
         const count = await db("parent").count("id as count").first();
-        assert.strictEqual(Number((count as any).count), 10, "Should handle concurrent inserts");
+        assert.strictEqual(Number((count as { count?: number | string }).count), 10, "Should handle concurrent inserts");
 
         // 4. Test Large Data
         console.log("Testing Large Data...");

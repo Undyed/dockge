@@ -1,9 +1,9 @@
 <template>
     <div class="sparkline-container" @mouseleave="hoverIndex = -1">
-        <svg 
-            :width="width" 
-            :height="height" 
-            class="sparkline" 
+        <svg
+            :width="width"
+            :height="height"
+            class="sparkline"
             :viewBox="`0 0 ${width} ${height}`"
             @mousemove="onMouseMove"
         >
@@ -27,24 +27,24 @@
 
             <!-- Hover vertical line and dot -->
             <g v-if="hoverIndex !== -1 && points[hoverIndex]">
-                <line 
-                    :x1="points[hoverIndex].x" 
-                    :y1="0" 
-                    :x2="points[hoverIndex].x" 
-                    :y2="height" 
-                    stroke="rgba(0,0,0,0.1)" 
+                <line
+                    :x1="points[hoverIndex].x"
+                    :y1="0"
+                    :x2="points[hoverIndex].x"
+                    :y2="height"
+                    stroke="rgba(0,0,0,0.1)"
                     stroke-width="1"
                 />
-                <circle 
-                    :cx="points[hoverIndex].x" 
-                    :cy="points[hoverIndex].y" 
-                    r="4" 
-                    :fill="colorHex" 
-                    stroke="white" 
-                    stroke-width="2" 
+                <circle
+                    :cx="points[hoverIndex].x"
+                    :cy="points[hoverIndex].y"
+                    r="4"
+                    :fill="colorHex"
+                    stroke="white"
+                    stroke-width="2"
                 />
             </g>
-            
+
             <!-- Gradients -->
             <defs>
                 <linearGradient :id="`gradient-${color}`" x1="0" x2="0" y1="0" y2="1">
@@ -55,8 +55,8 @@
         </svg>
 
         <!-- Tooltip -->
-        <div 
-            v-if="hoverIndex !== -1 && points[hoverIndex]" 
+        <div
+            v-if="hoverIndex !== -1 && points[hoverIndex]"
             class="sparkline-tooltip"
             :style="tooltipStyle"
         >
@@ -105,7 +105,9 @@ export default {
     },
     computed: {
         effectiveMax() {
-            if (this.max > 0) return this.max;
+            if (this.max > 0) {
+                return this.max;
+            }
             const dataMax = Math.max(...this.data, 0);
             return dataMax > 0 ? dataMax * 1.1 : 1; // Add 10% headroom
         },
@@ -124,14 +126,16 @@ export default {
             return this.width / (Math.max(this.data.length - 1, 1));
         },
         points() {
-            if (!this.data || this.data.length === 0) return [];
-            
+            if (!this.data || this.data.length === 0) {
+                return [];
+            }
+
             const max = this.effectiveMax;
             return this.data.map((item, i) => {
                 const isObj = typeof item === "object" && item !== null;
                 const val = isObj ? item.value : item;
                 const label = isObj ? item.label : null;
-                
+
                 return {
                     x: i * this.step,
                     y: this.height - (val / max) * this.height,
@@ -141,31 +145,43 @@ export default {
             });
         },
         linePath() {
-            if (this.points.length < 2) return "";
+            if (this.points.length < 2) {
+                return "";
+            }
             return `M ${this.points.map(p => `${p.x},${p.y}`).join(" L ")}`;
         },
         areaPath() {
-            if (this.points.length < 2) return "";
+            if (this.points.length < 2) {
+                return "";
+            }
             const last = this.points[this.points.length - 1];
             return `${this.linePath} L ${last.x},${this.height} L 0,${this.height} Z`;
         },
         formattedValue() {
-            if (this.hoverIndex === -1 || !this.points[this.hoverIndex]) return "";
+            if (this.hoverIndex === -1 || !this.points[this.hoverIndex]) {
+                return "";
+            }
             const p = this.points[this.hoverIndex];
-            
-            if (p.label) return p.label;
-            
+
+            if (p.label) {
+                return p.label;
+            }
+
             const val = p.value;
-            if (this.formatValue) return this.formatValue(val);
+            if (this.formatValue) {
+                return this.formatValue(val);
+            }
             return val.toFixed(2) + this.suffix;
         },
         tooltipStyle() {
-            if (this.hoverIndex === -1 || !this.points[this.hoverIndex]) return {};
+            if (this.hoverIndex === -1 || !this.points[this.hoverIndex]) {
+                return {};
+            }
             const p = this.points[this.hoverIndex];
-            
+
             // Try to keep tooltip inside bounds
             const isLeft = p.x > this.width / 2;
-            
+
             return {
                 left: `${p.x}px`,
                 top: `${p.y - 10}px`,
@@ -179,7 +195,7 @@ export default {
             const svg = e.currentTarget;
             const rect = svg.getBoundingClientRect();
             const x = e.clientX - rect.left;
-            
+
             const index = Math.round(x / this.step);
             if (index >= 0 && index < this.data.length) {
                 this.hoverIndex = index;
@@ -188,7 +204,7 @@ export default {
             }
         }
     }
-}
+};
 </script>
 
 <style scoped>

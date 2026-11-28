@@ -147,7 +147,7 @@ export default {
 
     computed: {
         processedStackList() {
-            let list = Object.entries(this.$root.completeStackList).map(([id, stack]) => ({
+            let list = Object.entries(this.$root.completeStackList).map(([ id, stack ]) => ({
                 id,
                 ...stack
             }));
@@ -158,11 +158,19 @@ export default {
 
             // Sort: 1. Status (Running first) 2. Name
             return list.sort((a, b) => {
-                if (a.status === RUNNING && b.status !== RUNNING) return -1;
-                if (a.status !== RUNNING && b.status === RUNNING) return 1;
+                if (a.status === RUNNING && b.status !== RUNNING) {
+                    return -1;
+                }
+                if (a.status !== RUNNING && b.status === RUNNING) {
+                    return 1;
+                }
 
-                if (a.status === EXITED && (b.status === CREATED_STACK || b.status === CREATED_FILE)) return -1;
-                if ((a.status === CREATED_STACK || a.status === CREATED_FILE) && b.status === EXITED) return 1;
+                if (a.status === EXITED && (b.status === CREATED_STACK || b.status === CREATED_FILE)) {
+                    return -1;
+                }
+                if ((a.status === CREATED_STACK || a.status === CREATED_FILE) && b.status === EXITED) {
+                    return 1;
+                }
 
                 return a.name.localeCompare(b.name);
             });

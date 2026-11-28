@@ -54,7 +54,15 @@ interface ServerInfo {
 
 interface AgentEventPayload {
     endpoint?: string;
-    [key: string]: any;
+    [key: string]: unknown;
+}
+
+/**
+ * 服务器附加信息（会随 info 事件下发给客户端）
+ */
+interface ServerExtraInfo {
+    features?: string[];
+    [key: string]: unknown;
 }
 
 export class DockgeServer {
@@ -98,7 +106,7 @@ export class DockgeServer {
      * 订阅模式相关
      */
     subscriptionIntegration?: SubscriptionIntegration;
-    info: Record<string, any> = {};
+    info: ServerExtraInfo = {};
 
     /**
      * Show Setup Page
@@ -302,7 +310,7 @@ export class DockgeServer {
             if (Array.isArray(rawClientFeatures)) {
                 dockgeSocket.clientFeatures = rawClientFeatures.filter((x) => typeof x === "string");
             } else if (typeof rawClientFeatures === "string") {
-                dockgeSocket.clientFeatures = [rawClientFeatures];
+                dockgeSocket.clientFeatures = [ rawClientFeatures ];
             }
 
             if (typeof (socket.request.headers.endpoint) === "string") {
@@ -706,7 +714,7 @@ export class DockgeServer {
 
                 let map: Map<string, object> = new Map();
 
-                for (let [stackName, stack] of stackList) {
+                for (let [ stackName, stack ] of stackList) {
                     map.set(stackName, stack.toSimpleJSON(dockgeSocket.endpoint));
                 }
 
@@ -782,6 +790,5 @@ export class DockgeServer {
         const host = this.config.hostname || "localhost";
         return `${protocol}://${host}:${this.config.port}`;
     }
-
 
 }

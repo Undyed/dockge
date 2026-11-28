@@ -12,7 +12,6 @@ import {
     CREATED_STACK,
     EXITED, getCombinedTerminalName,
     getComposeTerminalName, getContainerExecTerminalName,
-    PROGRESS_TERMINAL_ROWS,
     RUNNING, TERMINAL_ROWS,
     UNKNOWN
 } from "../common/util-common";
@@ -95,7 +94,7 @@ export class Stack {
      */
     async ps(): Promise<object[]> {
         const dockerClient = DockerClient.getInstance();
-        let res = await dockerClient.composeExec(["ps", "--format", "json"], this.path);
+        let res = await dockerClient.composeExec([ "ps", "--format", "json" ], this.path);
         if (!res.stdout) {
             return [];
         }
@@ -108,7 +107,7 @@ export class Stack {
         // Try parsing as a single JSON array first
         try {
             const parsed = JSON.parse(stdout);
-            return Array.isArray(parsed) ? parsed : [parsed];
+            return Array.isArray(parsed) ? parsed : [ parsed ];
         } catch (e) {
             // If that fails, try parsing as NDJSON (one JSON object per line)
             // This handles older docker compose versions or certain output formats
@@ -138,7 +137,7 @@ export class Stack {
     async stats(): Promise<object[]> {
         const dockerClient = DockerClient.getInstance();
         try {
-            let res = await dockerClient.composeExec(["stats", "--no-stream", "--format", "json"], this.path);
+            let res = await dockerClient.composeExec([ "stats", "--no-stream", "--format", "json" ], this.path);
             if (!res.stdout) {
                 return [];
             }
@@ -151,7 +150,7 @@ export class Stack {
             // Try parsing as a single JSON array first
             try {
                 const parsed = JSON.parse(stdout);
-                return Array.isArray(parsed) ? parsed : [parsed];
+                return Array.isArray(parsed) ? parsed : [ parsed ];
             } catch (e) {
                 // If that fails, try parsing as NDJSON (one JSON object per line)
                 const lines = stdout.split("\n");
@@ -282,7 +281,7 @@ export class Stack {
 
     async deploy(socket: DockgeSocket): Promise<number> {
         const terminalName = getComposeTerminalName(socket.endpoint, this.name);
-        let exitCode = await Terminal.exec(this.server, socket, terminalName, "docker", ["compose", "up", "-d", "--remove-orphans"], this.path);
+        let exitCode = await Terminal.exec(this.server, socket, terminalName, "docker", [ "compose", "up", "-d", "--remove-orphans" ], this.path);
         if (exitCode !== 0) {
             throw new Error("Failed to deploy, please check the terminal output for more information.");
         }
@@ -291,7 +290,7 @@ export class Stack {
 
     async delete(socket: DockgeSocket): Promise<number> {
         const terminalName = getComposeTerminalName(socket.endpoint, this.name);
-        let exitCode = await Terminal.exec(this.server, socket, terminalName, "docker", ["compose", "down", "--remove-orphans"], this.path);
+        let exitCode = await Terminal.exec(this.server, socket, terminalName, "docker", [ "compose", "down", "--remove-orphans" ], this.path);
         if (exitCode !== 0) {
             throw new Error("Failed to delete, please check the terminal output for more information.");
         }
@@ -327,7 +326,7 @@ export class Stack {
                     newStatus = CREATED_STACK;
                 } else {
                     // Keep consistent with statusConvert() which is based on "docker compose ls".
-                    const states = containers.map((c: any) => String(c.State || "").toLowerCase());
+                    const states = containers.map((c) => String((c as { State?: string }).State || "").toLowerCase());
 
                     if (states.some((s) => s.includes("exited"))) {
                         newStatus = EXITED;
@@ -415,7 +414,7 @@ export class Stack {
 
         // Get status from docker compose ls
         const dockerClient = DockerClient.getInstance();
-        let res = await dockerClient.composeExec(["ls", "--all", "--format", "json"], process.cwd());
+        let res = await dockerClient.composeExec([ "ls", "--all", "--format", "json" ], process.cwd());
 
         if (!res.stdout) {
             return stackList;
@@ -451,7 +450,7 @@ export class Stack {
         let statusList = new Map<string, number>();
 
         const dockerClient = DockerClient.getInstance();
-        let res = await dockerClient.composeExec(["ls", "--all", "--format", "json"], process.cwd());
+        let res = await dockerClient.composeExec([ "ls", "--all", "--format", "json" ], process.cwd());
 
         if (!res.stdout) {
             return statusList;
@@ -520,7 +519,7 @@ export class Stack {
 
     async start(socket: DockgeSocket) {
         const terminalName = getComposeTerminalName(socket.endpoint, this.name);
-        let exitCode = await Terminal.exec(this.server, socket, terminalName, "docker", ["compose", "up", "-d", "--remove-orphans"], this.path);
+        let exitCode = await Terminal.exec(this.server, socket, terminalName, "docker", [ "compose", "up", "-d", "--remove-orphans" ], this.path);
         if (exitCode !== 0) {
             throw new Error("Failed to start, please check the terminal output for more information.");
         }
@@ -529,7 +528,7 @@ export class Stack {
 
     async stop(socket: DockgeSocket): Promise<number> {
         const terminalName = getComposeTerminalName(socket.endpoint, this.name);
-        let exitCode = await Terminal.exec(this.server, socket, terminalName, "docker", ["compose", "stop"], this.path);
+        let exitCode = await Terminal.exec(this.server, socket, terminalName, "docker", [ "compose", "stop" ], this.path);
         if (exitCode !== 0) {
             throw new Error("Failed to stop, please check the terminal output for more information.");
         }
@@ -538,7 +537,7 @@ export class Stack {
 
     async restart(socket: DockgeSocket): Promise<number> {
         const terminalName = getComposeTerminalName(socket.endpoint, this.name);
-        let exitCode = await Terminal.exec(this.server, socket, terminalName, "docker", ["compose", "restart"], this.path);
+        let exitCode = await Terminal.exec(this.server, socket, terminalName, "docker", [ "compose", "restart" ], this.path);
         if (exitCode !== 0) {
             throw new Error("Failed to restart, please check the terminal output for more information.");
         }
@@ -547,7 +546,7 @@ export class Stack {
 
     async down(socket: DockgeSocket): Promise<number> {
         const terminalName = getComposeTerminalName(socket.endpoint, this.name);
-        let exitCode = await Terminal.exec(this.server, socket, terminalName, "docker", ["compose", "down"], this.path);
+        let exitCode = await Terminal.exec(this.server, socket, terminalName, "docker", [ "compose", "down" ], this.path);
         if (exitCode !== 0) {
             throw new Error("Failed to down, please check the terminal output for more information.");
         }
@@ -556,7 +555,7 @@ export class Stack {
 
     async update(socket: DockgeSocket) {
         const terminalName = getComposeTerminalName(socket.endpoint, this.name);
-        let exitCode = await Terminal.exec(this.server, socket, terminalName, "docker", ["compose", "pull"], this.path);
+        let exitCode = await Terminal.exec(this.server, socket, terminalName, "docker", [ "compose", "pull" ], this.path);
         if (exitCode !== 0) {
             throw new Error("Failed to pull, please check the terminal output for more information.");
         }
@@ -568,7 +567,7 @@ export class Stack {
             return exitCode;
         }
 
-        exitCode = await Terminal.exec(this.server, socket, terminalName, "docker", ["compose", "up", "-d", "--remove-orphans"], this.path);
+        exitCode = await Terminal.exec(this.server, socket, terminalName, "docker", [ "compose", "up", "-d", "--remove-orphans" ], this.path);
         if (exitCode !== 0) {
             throw new Error("Failed to restart, please check the terminal output for more information.");
         }
@@ -577,7 +576,7 @@ export class Stack {
 
     async joinCombinedTerminal(socket: DockgeSocket) {
         const terminalName = getCombinedTerminalName(socket.endpoint, this.name);
-        const terminal = Terminal.getOrCreateTerminal(this.server, terminalName, "docker", ["compose", "logs", "-f", "--tail", "100"], this.path);
+        const terminal = Terminal.getOrCreateTerminal(this.server, terminalName, "docker", [ "compose", "logs", "-f", "--tail", "100" ], this.path);
         terminal.enableKeepAlive = true;
         terminal.rows = COMBINED_TERMINAL_ROWS;
         terminal.cols = COMBINED_TERMINAL_COLS;
@@ -601,7 +600,7 @@ export class Stack {
         let terminal = Terminal.getTerminal(terminalName);
 
         if (!terminal) {
-            terminal = new InteractiveTerminal(this.server, terminalName, "docker", ["compose", "exec", serviceName, shell], this.path);
+            terminal = new InteractiveTerminal(this.server, terminalName, "docker", [ "compose", "exec", serviceName, shell ], this.path);
             terminal.rows = TERMINAL_ROWS;
             log.debug("joinContainerTerminal", "Terminal created");
         }
@@ -617,7 +616,7 @@ export class Stack {
 
         try {
             const dockerClient = DockerClient.getInstance();
-            let res = await dockerClient.composeExec(["ps", "--format", "json"], this.path);
+            let res = await dockerClient.composeExec([ "ps", "--format", "json" ], this.path);
 
             if (!res.stdout) {
                 return statusList;
