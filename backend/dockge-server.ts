@@ -494,6 +494,12 @@ export class DockgeServer {
         // Refuse to start with a configuration that silently grants admin access
         await this.checkInsecureConfig();
 
+        if (this.config.enableConsole) {
+            log.warn("server", "DOCKGE_ENABLE_CONSOLE is enabled: the web console provides a full shell "
+                + "inside the Dockge container, which is equivalent to root on the host through the "
+                + "Docker socket. Keep it disabled unless you are actively debugging.");
+        }
+
         // Listen
         this.httpServer.listen(this.config.port, this.config.hostname, async () => {
             if (this.config.hostname) {
