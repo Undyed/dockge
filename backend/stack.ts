@@ -12,11 +12,13 @@ import {
     CREATED_STACK,
     EXITED, getCombinedTerminalName,
     getComposeTerminalName, getContainerExecTerminalName,
+    isValidStackName,
     RUNNING, TERMINAL_ROWS,
     UNKNOWN
 } from "../common/util-common";
 import { InteractiveTerminal, Terminal } from "./terminal";
 import { Settings } from "./settings";
+import { isPathInside } from "./utils/path-safety";
 import { DockerClient } from "./docker-client";
 
 export class Stack {
@@ -32,6 +34,12 @@ export class Stack {
     protected combinedTerminal?: Terminal;
 
     protected static managedStackList: Map<string, Stack> = new Map();
+
+    /**
+     * Directory names already reported as unsupported, so that the warning is
+     * logged once per name instead of on every stack list poll.
+     */
+    protected static warnedUnsupportedNames: Set<string> = new Set();
 
     constructor(server: DockgeServer, name: string, composeYAML?: string, composeENV?: string, skipFSOperations = false) {
         this.name = name;
@@ -184,11 +192,23 @@ export class Stack {
         return this._status;
     }
 
-    validate() {
-        // Check name, allows [a-z][0-9] _ - only
-        if (!this.name.match(/^[a-z0-9_-]+$/)) {
+    /**
+     * Validate a stack name before it is used to build a path.
+     *
+     * The name comes from the client (socket events) or from the stacks directory
+     * listing, and ends up in `path.join()` plus `docker compose`'s working
+     * directory, so it must be rejected early if it can escape the stacks root.
+     * @throws {ValidationError} The name is not an allowed stack name
+     */
+    static validateStackName(name : unknown) : void {
+        if (!isValidStackName(name)) {
             throw new ValidationError("Stack name can only contain [a-z][0-9] _ - only");
         }
+    }
+
+    validate() {
+        // Check name, allows [a-z][0-9] _ - only
+        Stack.validateStackName(this.name);
 
         // Check YAML format
         yaml.parse(this.composeYAML);
@@ -226,7 +246,16 @@ export class Stack {
     }
 
     get path(): string {
-        return path.join(this.server.stacksDir, this.name);
+        const joined = path.join(this.server.stacksDir, this.name);
+
+        // Defense in depth: after resolving, the directory must stay inside the
+        // stacks root. This catches any name that reaches here without going
+        // through validateStackName().
+        if (!isPathInside(this.server.stackDirFullPath, joined)) {
+            throw new ValidationError("Invalid stack name");
+        }
+
+        return joined;
     }
 
     get fullPath(): string {
@@ -384,6 +413,18 @@ export class Stack {
             let filenameList = await fsAsync.readdir(stacksDir);
 
             for (let filename of filenameList) {
+                // Directory names that are not valid stack names cannot be addressed
+                // by the client (Stack.getStack() rejects them). Warn once per name
+                // instead of throwing/logging on every poll, otherwise such a folder
+                // would just silently disappear from the UI.
+                if (!isValidStackName(filename)) {
+                    if (!Stack.warnedUnsupportedNames.has(filename)) {
+                        Stack.warnedUnsupportedNames.add(filename);
+                        log.warn("getStackList", `Ignoring directory with unsupported stack name: "${filename}" (allowed characters: a-z 0-9 _ -)`);
+                    }
+                    continue;
+                }
+
                 try {
                     // Check if it is a directory
                     let stat = await fsAsync.stat(path.join(stacksDir, filename));
@@ -485,6 +526,11 @@ export class Stack {
     }
 
     static async getStack(server: DockgeServer, stackName: string, skipFSOperations = false): Promise<Stack> {
+        // The name is client-supplied (or taken from a directory listing) and is
+        // used to build paths and to run `docker compose` in that directory, so it
+        // has to be validated before any filesystem access happens.
+        Stack.validateStackName(stackName);
+
         let dir = path.join(server.stacksDir, stackName);
 
         if (!skipFSOperations) {

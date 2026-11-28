@@ -27,7 +27,8 @@
         "reformat-changelog": "tsx ./extra/reformat-changelog.ts",
         "reset-password": "tsx ./extra/reset-password.ts",
         "test-docker-connection": "tsx ./extra/test-docker-connection.ts",
-        "test:repos": "tsx ./extra/tests/repositories.test.ts"
+        "test:repos": "tsx ./extra/tests/repositories.test.ts",
+        "test:stack-name": "tsx ./extra/tests/stack-name.test.ts"
     },
     "dependencies": {
         "@codemirror/lang-javascript": "^6.2.4",

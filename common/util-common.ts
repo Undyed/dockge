@@ -115,6 +115,24 @@ export const acceptedComposeFileNames = [
 ];
 
 /**
+ * Allowed stack name characters.
+ *
+ * A stack name is used to build filesystem paths and as the working directory of
+ * `docker compose` commands, so it must never contain path separators or "..".
+ * Keep this in sync with Stack.validate() / Stack.save().
+ */
+export const STACK_NAME_REGEX = /^[a-z0-9_-]+$/;
+
+/**
+ * Check whether a value can safely be used as a stack name.
+ * @param name Value to check
+ * @returns Whether the value is a valid stack name
+ */
+export function isValidStackName(name : unknown) : name is string {
+    return typeof name === "string" && STACK_NAME_REGEX.test(name);
+}
+
+/**
  * Generate a decimal integer number from a string
  * @param str Input
  * @param length Default is 10 which means 0 - 9
