@@ -9,7 +9,8 @@ import {
     loginUserRateLimiter,
     setupRateLimiter,
     tokenLoginRateLimiter,
-    twoFaRateLimiter
+    twoFaIpRateLimiter,
+    twoFaUserRateLimiter
 } from "../rate-limiter";
 import { DUMMY_PASSWORD_HASH, generatePasswordHash, needRehashPassword, verifyPassword } from "../password-hash";
 import { withSetupLock } from "../utils/setup-lock";
@@ -199,7 +200,12 @@ export class MainSocketHandler extends SocketHandler {
                         return;
                     }
 
-                    if (!await twoFaRateLimiter.pass(callback)) {
+                    if (!await twoFaIpRateLimiter.pass(clientIP, callback)) {
+                        log.warn("auth", `Too many 2FA attempts from IP ${clientIP}`);
+                        return;
+                    }
+
+                    if (!await twoFaUserRateLimiter.pass(data.username, callback)) {
                         log.warn("auth", `Too many 2FA attempts for user ${data.username}. IP=${clientIP}`);
                         return;
                     }
@@ -330,15 +336,19 @@ export class MainSocketHandler extends SocketHandler {
             }
         });
 
-        // Generate a pending secret and return the otpauth URI. 2FA stays disabled
-        // until save2FA(), so an abandoned setup cannot lock the user out.
+        // Generate a pending secret and return the otpauth URI.
+        //
+        // The secret is kept on the socket and only written to the database by
+        // save2FA() after a code has been verified. Writing it here would mean an
+        // abandoned enrolment replaces the secret of an already enabled account,
+        // locking the user out with an authenticator that no longer matches.
         socket.on("prepare2FA", async (currentPassword, callback) => {
             try {
                 checkLogin(socket);
                 const user = await doubleCheckPassword(socket, currentPassword);
 
                 const secret = generateSecret();
-                await UserRepo.updateTwofaSecret(user.id, secret);
+                socket.pendingTwofaSecret = secret;
                 socket.twofaVerified = false;
 
                 log.info("auth", `2FA secret generated for user ${user.username}`);
@@ -358,8 +368,11 @@ export class MainSocketHandler extends SocketHandler {
                 checkLogin(socket);
                 await doubleCheckPassword(socket, currentPassword);
 
-                const row = await UserRepo.getByIdActive(socket.userID);
-                const valid = verifyTotp(row?.twofa_secret, token);
+                if (!socket.pendingTwofaSecret) {
+                    throw new ValidationError("Please prepare 2FA first");
+                }
+
+                const valid = verifyTotp(socket.pendingTwofaSecret, token);
 
                 socket.twofaVerified = valid;
 
@@ -379,7 +392,7 @@ export class MainSocketHandler extends SocketHandler {
                 checkLogin(socket);
                 const user = await doubleCheckPassword(socket, currentPassword);
 
-                if (!user.twofa_secret) {
+                if (!socket.pendingTwofaSecret) {
                     throw new ValidationError("Please prepare 2FA first");
                 }
 
@@ -387,7 +400,9 @@ export class MainSocketHandler extends SocketHandler {
                     throw new ValidationError("Please verify a token before enabling 2FA");
                 }
 
-                await UserRepo.updateTwofaStatus(user.id, true);
+                await UserRepo.enableTwofa(user.id, socket.pendingTwofaSecret);
+
+                socket.pendingTwofaSecret = undefined;
                 socket.twofaVerified = false;
 
                 log.info("auth", `2FA enabled for user ${user.username}`);
@@ -407,6 +422,8 @@ export class MainSocketHandler extends SocketHandler {
                 const user = await doubleCheckPassword(socket, currentPassword);
 
                 await UserRepo.clearTwofa(user.id);
+
+                socket.pendingTwofaSecret = undefined;
                 socket.twofaVerified = false;
 
                 log.info("auth", `2FA disabled for user ${user.username}`);

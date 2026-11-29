@@ -32,13 +32,19 @@ export class UserRepo {
         await db("user").where({ id }).update({ twofa_last_token: token });
     }
 
-    static async updateTwofaSecret(id: number, secret: string): Promise<void> {
-        await db("user").where({ id }).update({ twofa_secret: secret });
-    }
-
-    static async updateTwofaStatus(id: number, status: boolean): Promise<void> {
+    /**
+     * Store a verified 2FA secret and enable 2FA in a single statement.
+     *
+     * Doing it at once matters: if the secret were written first and the status
+     * update failed (or was simply never requested), an already enabled account
+     * would be left with a secret its authenticator does not know about.
+     * @param id User ID
+     * @param secret Verified base32 secret
+     */
+    static async enableTwofa(id: number, secret: string): Promise<void> {
         await db("user").where({ id }).update({
-            twofa_status: status,
+            twofa_secret: secret,
+            twofa_status: true,
             twofa_last_token: null,
         });
     }

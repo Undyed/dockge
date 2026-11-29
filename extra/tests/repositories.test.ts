@@ -71,6 +71,21 @@ async function testUsers() {
         await UserRepo.updateTwofaLastToken(user.id, "123456");
         const updated2 = await UserRepo.getByIdActive(user.id);
         assert.ok(updated2 && updated2.twofa_last_token === "123456", "twofa_last_token should be updated");
+
+        // 2FA secret and status are written together, in a single statement
+        await UserRepo.enableTwofa(user.id, "SECRET234567");
+        const enabled = await UserRepo.getByIdActive(user.id);
+        assert.ok(enabled, "user should still exist");
+        assert.strictEqual(enabled.twofa_status, 1, "2FA should be enabled");
+        assert.strictEqual(enabled.twofa_secret, "SECRET234567", "secret should be stored");
+        assert.ok(!enabled.twofa_last_token, "last token should be cleared when enabling");
+
+        await UserRepo.clearTwofa(user.id);
+        const cleared = await UserRepo.getByIdActive(user.id);
+        assert.ok(cleared, "user should still exist");
+        assert.strictEqual(cleared.twofa_status, 0, "2FA should be disabled");
+        assert.ok(!cleared.twofa_secret, "secret should be removed");
+        assert.ok(!cleared.twofa_last_token, "last token should be cleared");
     }
 }
 

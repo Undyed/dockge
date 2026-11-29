@@ -226,11 +226,26 @@ export const apiRateLimiter = new KumaRateLimiter({
     errorMessage: "Too frequently, try again later."
 });
 
-export const twoFaRateLimiter = new KumaRateLimiter({
+/**
+ * 2FA attempts per client IP.
+ *
+ * Keyed on purpose: with a single shared bucket, anyone holding the password
+ * could exhaust it and make the legitimate user unable to complete a 2FA login.
+ */
+export const twoFaIpRateLimiter = new KeyedRateLimiter({
+    tokensPerInterval: 10,
+    interval: "minute",
+    errorMessage: "Too frequently, try again later.",
+});
+
+/**
+ * 2FA attempts per account. Caps code guessing even when it is spread over many
+ * source addresses.
+ */
+export const twoFaUserRateLimiter = new KeyedRateLimiter({
     tokensPerInterval: 30,
     interval: "minute",
-    fireImmediately: true,
-    errorMessage: "Too frequently, try again later."
+    errorMessage: "Too frequently, try again later.",
 });
 
 /**
