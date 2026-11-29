@@ -219,6 +219,20 @@ export const tokenLoginRateLimiter = new KeyedRateLimiter({
     errorMessage: "Too frequently, try again later.",
 });
 
+/**
+ * Hard backstop keyed on the TCP peer address, which cannot be spoofed.
+ *
+ * `getClientIP()` returns the value of X-Forwarded-For when trustProxy is on, so
+ * a client rotating that header would otherwise get a fresh per-IP bucket for
+ * every request and could burn the server's CPU on bcrypt without limit. Behind
+ * a reverse proxy all clients share this key, hence the generous budget.
+ */
+export const loginTransportRateLimiter = new KeyedRateLimiter({
+    tokensPerInterval: 60,
+    interval: "minute",
+    errorMessage: "Too frequently, try again later.",
+});
+
 export const apiRateLimiter = new KumaRateLimiter({
     tokensPerInterval: 60,
     interval: "minute",

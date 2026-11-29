@@ -592,12 +592,21 @@ export class DockgeServer {
      * @param {Socket} socket Socket to query
      * @returns IP of client
      */
-    async getClientIP(socket: Socket): Promise<string> {
-        let clientIP = socket.client.conn.remoteAddress;
+    /**
+     * Address of the TCP peer.
+     *
+     * Unlike the value of X-Forwarded-For this cannot be chosen by the client, so
+     * it is the right key for a hard rate limit backstop.
+     * @param socket Client socket
+     * @returns Peer address, or an empty string when unavailable
+     */
+    getTransportIP(socket: Socket): string {
+        const address = socket.client.conn.remoteAddress ?? "";
+        return address.replace(/^::ffff:/, "");
+    }
 
-        if (clientIP === undefined) {
-            clientIP = "";
-        }
+    async getClientIP(socket: Socket): Promise<string> {
+        const transportIP = this.getTransportIP(socket);
 
         if (await Settings.get("trustProxy")) {
             const forwardedFor = socket.client.conn.request.headers["x-forwarded-for"];
@@ -608,7 +617,8 @@ export class DockgeServer {
                 return socket.client.conn.request.headers["x-real-ip"];
             }
         }
-        return clientIP.replace(/^::ffff:/, "");
+
+        return transportIP;
     }
 
     /**

@@ -6,12 +6,14 @@ import { log } from "../log";
 import { UserRepo } from "../repositories/user-repo";
 import {
     loginIpRateLimiter,
+    loginTransportRateLimiter,
     loginUserRateLimiter,
     setupRateLimiter,
     tokenLoginRateLimiter,
     twoFaIpRateLimiter,
     twoFaUserRateLimiter
 } from "../rate-limiter";
+import type { KumaRateLimiterCallback } from "../rate-limiter";
 import { DUMMY_PASSWORD_HASH, generatePasswordHash, needRehashPassword, verifyPassword } from "../password-hash";
 import { withSetupLock } from "../utils/setup-lock";
 import { generateSecret, keyUri, verifyTotp } from "../utils/totp";
@@ -32,6 +34,27 @@ import { Settings } from "../settings";
 export class MainSocketHandler extends SocketHandler {
     create(socket : DockgeSocket, server : DockgeServer) {
 
+        /**
+         * Backstop limit for unauthenticated endpoints, keyed on the TCP peer.
+         *
+         * The per-IP limiters use `server.getClientIP()`, which trusts
+         * X-Forwarded-For when trustProxy is enabled. Rotating that header would
+         * hand an attacker a fresh bucket per request, so this unspoofable limit
+         * caps the total work (bcrypt) a single peer can trigger.
+         * @param callback Called with an error object when the limit is exceeded
+         * @returns Whether the request may proceed
+         */
+        const passTransportLimit = async (callback : unknown) : Promise<boolean> => {
+            const transportIP = server.getTransportIP(socket);
+            const allowed = await loginTransportRateLimiter.pass(transportIP, callback as KumaRateLimiterCallback);
+
+            if (!allowed) {
+                log.warn("auth", `Too many attempts from transport address ${transportIP}`);
+            }
+
+            return allowed;
+        };
+
         // ***************************
         // Public Socket API
         // ***************************
@@ -47,6 +70,10 @@ export class MainSocketHandler extends SocketHandler {
             const clientIP = await server.getClientIP(socket);
 
             try {
+                if (!await passTransportLimit(callback)) {
+                    return;
+                }
+
                 if (!await setupRateLimiter.pass(callback)) {
                     log.warn("auth", `Too many setup attempts. IP=${clientIP}`);
                     return;
@@ -106,6 +133,10 @@ export class MainSocketHandler extends SocketHandler {
             log.info("auth", `Login by token. IP=${clientIP}`);
 
             // This event was previously not rate limited at all
+            if (!await passTransportLimit(callback)) {
+                return;
+            }
+
             if (!await tokenLoginRateLimiter.pass(clientIP, callback)) {
                 log.warn("auth", `Too many token logins from IP ${clientIP}`);
                 return;
@@ -175,6 +206,11 @@ export class MainSocketHandler extends SocketHandler {
                 return;
             }
 
+            // Backstop first: it cannot be bypassed with headers
+            if (!await passTransportLimit(callback)) {
+                return;
+            }
+
             // Rate limit per client and per account, so that one client can
             // neither lock everybody out nor brute force a single account freely
             if (!await loginIpRateLimiter.pass(clientIP, callback)) {
@@ -197,6 +233,10 @@ export class MainSocketHandler extends SocketHandler {
                         callback({
                             tokenRequired: true,
                         });
+                        return;
+                    }
+
+                    if (!await passTransportLimit(callback)) {
                         return;
                     }
 
